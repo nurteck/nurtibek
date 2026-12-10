@@ -1,0 +1,11 @@
+{
+  "name": "nurtibek",
+  "owner": { "name": "Nurtilek" },
+  "plugins": [
+    {
+      "name": "nurtibek",
+      "source": "./",
+      "description": "Личный набор скиллов: дизайн без AI slop и без шаблонности и другие."
+    }
+  ]
+}
