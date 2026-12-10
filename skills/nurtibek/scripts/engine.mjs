@@ -2480,6 +2480,39 @@ function check63(ctx) {
       dotCount++;
       if (dotCount === 3) report(63, 'FAIL', doc.file, t.line, `decorative status dots (${cls.trim()}) repeated across the page`, 'Delete them; a dot means live state, and only where it is one');
     }
+    // Tailwind-style dot: an empty element sized 1-3 with rounded-full and a fill, next to a label.
+    let twDots = 0;
+    for (let i = 0; i < doc.tags.length; i++) {
+      const t = doc.tags[i];
+      if (t.close || !/^(span|i|div)$/.test(t.name)) continue;
+      const cls = getAttr(t.attrs, 'class') || '';
+      if (!/\brounded-full\b/.test(cls) || !/\b(?:size|w|h)-(?:1|1\.5|2|2\.5|3)\b/.test(cls) || !/\bbg-/.test(cls)) continue;
+      if (/animate-(?:ping|pulse)|aria-live|role\s*=\s*"status"/i.test(cls + ' ' + t.attrs)) continue;
+      const inner = innerOf(doc, i);
+      if (inner && plainText(inner.inner)) continue;
+      if (++twDots === 3) report(63, 'FAIL', doc.file, t.line, `decorative status dots (${trunc(cls.trim(), 40)}) repeated across the page`, 'Delete them; the label already says the state. A dot is for live presence only');
+    }
+  }
+  // CSS-drawn dot: a small round empty ::before/::after with a fill, on a badge, status, tag or table cell.
+  const STATUSISH = /badge|status|state|tag\b|chip|pill|label|tone|indicator|health|cell|\btd\b|row|meta/i;
+  const LIVE_OK = /live|online|presence|recording|\brec\b|unread|notif|pulse|typing|legend|swatch|series|chart|radio|checkbox|switch|toggle|step|timeline|carousel|slider|pager|\bli\b|list|bullet/i;
+  const px = (v) => { const m = /^(-?[\d.]+)(px|rem|em)?$/.exec(String(v).trim()); return m ? parseFloat(m[1]) * (m[2] === 'rem' || m[2] === 'em' ? 16 : 1) : NaN; };
+  const cssSeen = new Set();
+  for (const r of ctx.rules) {
+    if (r.keyframes || !/::?(before|after)\b/.test(r.selector)) continue;
+    if (!STATUSISH.test(r.selector) || LIVE_OK.test(r.selector)) continue;
+    const get = (p) => { const d = r.decls.find((x) => x.prop === p); return d ? resolveVars(d.value, ctx.tokens).trim() : null; };
+    const content = get('content');
+    if (content === null || !/^(""|'')$/.test(content)) continue;
+    const w = px(get('width') || ''), h = px(get('height') || '');
+    if (!(w > 0 && w <= 12 && Math.abs(w - (h || w)) <= 1)) continue;
+    const rad = get('border-radius') || '';
+    if (!/50%|9{3,}|full|\b(?:[6-9]|\d\d+)px/.test(rad)) continue;
+    if (!(get('background') || get('background-color'))) continue;
+    const key = r.selector.replace(/::?(before|after).*/, '');
+    if (cssSeen.has(key)) continue; cssSeen.add(key);
+    const line = (r.decls.find((x) => x.prop === 'content') || r.decls[0]).line;
+    report(63, 'FAIL', r.file, line, `decorative status dot drawn in CSS (${trunc(r.selector, 50)}, ${w}px circle before the label)`, 'Delete the dot; the label and its colour already say the state. Keep dots only for live presence (online, recording, unread)');
   }
 }
 
