@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* sloplint (Nurtibek fork of Hallmark's mechanical gate checker, MIT). Changes: no stamp gate 20, dash rule skipped on Cyrillic prose, Russian buzzwords. Zero dependencies, Node 18+. Gate ids and tiers: references/gates.md. */
+/* Nurtibek lint engine. Zero dependencies, Node 18+. Rule ids: references/gates.md. Third-party license notices: LICENSES/. */
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync, realpathSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, extname, dirname, basename, resolve } from 'node:path';
@@ -24,8 +24,8 @@ for (let i = 0; i < args.length; i++) {
   else opts.paths.push(a);
 }
 function usage() {
-  console.error('usage: node sloplint.mjs <file-or-dir ...> [--genre editorial|modern-minimal|atmospheric|playful] [--scope page|component|app] [--stage hero|page] [--json] [--render] [--url http://localhost:3000] [--tier floor] [--before | --kept]');
-  console.error('--before records what the target says and does (.hallmark/before.json, screenshots in .hallmark/before); --kept checks a redesign against that record');
+  console.error('usage: node lint.mjs <file-or-dir ...> [--genre editorial|modern-minimal|atmospheric|playful] [--scope page|component|app] [--stage hero|page] [--json] [--render] [--url http://localhost:3000] [--tier floor] [--before | --kept]');
+  console.error('--before records what the target says and does (.nurtibek/before.json, screenshots in .nurtibek/before); --kept checks a redesign against that record');
   console.error('reads .html and .css, plus .jsx .tsx .vue .svelte .astro (Tailwind class strings, cn/clsx/cva calls); skips node_modules, dist, build, coverage and dot folders');
 }
 if (!opts.paths.length && !opts.urls.length) { usage(); process.exit(2); }
@@ -48,7 +48,7 @@ function collectFiles(paths) {
     const abs = resolve(p);
     let st;
     let real;
-    try { st = statSync(abs); real = realpathSync(abs); } catch { console.error(`sloplint: cannot read ${p}`); if (top) process.exit(2); return; }
+    try { st = statSync(abs); real = realpathSync(abs); } catch { console.error(`nurtibek lint: cannot read ${p}`); if (top) process.exit(2); return; }
     if (st.isDirectory()) {
       const base = basename(abs);
       if (base === 'node_modules' || (!top && (base.startsWith('.') || BUILD_DIRS.has(base)))) return;
@@ -925,13 +925,13 @@ function applyWaivers(ctx, dir) {
   VERBATIM = /\bcopy:\s*verbatim\b/i.test(ctx.stampText);
   APPSCREEN = /\bshape:\s*app screen\b/i.test(ctx.stampText);
   LAYOUT_KEPT = (/\bredesign:\s*(polish|restyle|full)\b/i.exec(ctx.stampText) || [])[1]?.toLowerCase() || false;
-  const re = /\/\*\s*(?:Hallmark|Pocherk|Nurtibek)\s*·\s*waive\s+(\d{1,2}[a-z]{0,3}|F\d+)\s*·\s*([^·*]+?)\s*·\s*([^*]+?)\s*\*\//gi;
+  const re = /\/\*\s*Nurtibek\s*·\s*waive\s+(\d{1,2}[a-z]{0,3}|F\d+)\s*·\s*([^·*]+?)\s*·\s*([^*]+?)\s*\*\//gi;
   const claims = [...ctx.stampText.matchAll(re)].map((m) => ({
     id: m[1], evidence: m[2].trim(), reason: m[3].trim(), raw: m[0],
   }));
 
   const wellFormed = new Set(claims.map((c) => c.raw));
-  const malformed = [...ctx.stampText.matchAll(/\/\*[^*]*(?:Hallmark|Pocherk|Nurtibek)[^*]*·\s*waive\b[^*]*\*\//gi)]
+  const malformed = [...ctx.stampText.matchAll(/\/\*[^*]*Nurtibek[^*]*·\s*waive\b[^*]*\*\//gi)]
     .map((m) => m[0]).filter((raw) => !wellFormed.has(raw));
   const reasons = new Map();
   for (const c of claims) {
@@ -940,7 +940,7 @@ function applyWaivers(ctx, dir) {
   }
 
   const pageWords = new Set(
-    (ctx.stampText.replace(/\/\*\s*(?:Hallmark|Pocherk|Nurtibek)\s*·\s*(?:waive|answered|dismissed)\b[^*]*\*\//gi, ' ') + ' ' + ctx.docs.map((d) => d.text).join(' '))
+    (ctx.stampText.replace(/\/\*\s*Nurtibek\s*·\s*(?:waive|answered|dismissed)\b[^*]*\*\//gi, ' ') + ' ' + ctx.docs.map((d) => d.text).join(' '))
       .toLowerCase().match(/\p{L}{4,}/gu) || []
   );
   const file = ctx.cssFiles[0]?.file || ctx.docs[0]?.file || dir;
@@ -988,7 +988,7 @@ function applyWaivers(ctx, dir) {
     });
   }
 
-  const ansRe = /\/\*\s*(?:Hallmark|Pocherk|Nurtibek)\s*·\s*answered\s+(\d{1,2}[a-z]{0,3}|F\d+)\s*·\s*([^*]+?)\s*\*\//gi;
+  const ansRe = /\/\*\s*Nurtibek\s*·\s*answered\s+(\d{1,2}[a-z]{0,3}|F\d+)\s*·\s*([^*]+?)\s*\*\//gi;
   for (const m of ctx.stampText.matchAll(ansRe)) {
     const id = baseGate(m[1]);
     const reason = m[2].trim();
@@ -1006,7 +1006,7 @@ function applyWaivers(ctx, dir) {
     ANSWERED.add(id);
   }
 
-  const disRe = /\/\*\s*(?:Hallmark|Pocherk|Nurtibek)\s*·\s*dismissed\s+(\d{1,2}[a-z]{0,3}|F\d+)\s*·\s*([^*]+?)\s*\*\//gi;
+  const disRe = /\/\*\s*Nurtibek\s*·\s*dismissed\s+(\d{1,2}[a-z]{0,3}|F\d+)\s*·\s*([^*]+?)\s*\*\//gi;
   for (const m of ctx.stampText.matchAll(disRe)) {
     const reason = m[2].trim();
     const bad = reason.length < 24 ? 'reason under 24 characters' : reasonIsBoilerplate(reason) ? 'boilerplate reason' : null;
@@ -1469,7 +1469,7 @@ function check20(ctx) {
     const lines = src.split('\n').map((l) => l.trim()).filter(Boolean);
     let i = 0;
     while (i < lines.length && /^@charset\b/i.test(lines[i])) i++;
-    return i < lines.length && /^\/\*\s*Hallmark/.test(lines[i]);
+    return i < lines.length && /^\/\*\s*Nurtibek/.test(lines[i]);
   };
   let ok = false;
   const cssSources = [];
@@ -1479,7 +1479,7 @@ function check20(ctx) {
   const pageCss = ctx.cssFiles.length || ctx.docs.some((d) => d.kind === 'html' && d.styles.length);
   if (!ok && cssSources.length && pageCss) {
     const where = ctx.cssFiles[0]?.file || ctx.docs[0]?.file;
-    report(20, 'FAIL', where, 1, 'no Hallmark stamp on the first non-empty line of any CSS', 'The stamp comment is line 1 of the CSS; only @charset may precede it');
+    report(20, 'FAIL', where, 1, 'no Nurtibek stamp on the first non-empty line of any CSS', 'The stamp comment is line 1 of the CSS; only @charset may precede it');
   }
 }
 
@@ -3106,7 +3106,7 @@ function check68(ctx) {
       if (hiddenUp) continue;
       slots.push({ i, t });
     }
-    if (slots.length && !ctx.docs.some((d) => d.kind !== 'html') && !/hallmarkSlots/.test(doc.src) && !ctx.docs.some((d) => d !== doc && /hallmarkSlots/.test(d.src))) report('F18', 'WARN', doc.file, slots[0].t.line, `${slots.length} slot${slots.length > 1 ? 's' : ''} and no slot script`, 'Paste the hallmarkSlots script the scaffold printed before </body>, so the user\'s images drop in (imagery.md § 3)');
+    if (slots.length && !ctx.docs.some((d) => d.kind !== 'html') && !/nurtibekSlots/.test(doc.src) && !ctx.docs.some((d) => d !== doc && /nurtibekSlots/.test(d.src))) report('F18', 'WARN', doc.file, slots[0].t.line, `${slots.length} slot${slots.length > 1 ? 's' : ''} and no slot script`, 'Paste the nurtibekSlots script the scaffold printed before </body>, so the user\'s images drop in (imagery.md § 3)');
     if (slots.length > 5) report(68, 'FAIL', doc.file, slots[5].t.line, `${slots.length} empty slots on one page`, 'Two to four slots carry a page; set the rest in type, names and facts in a list or table');
     const byRun = new Map();
     for (const sl of slots) {
@@ -3838,7 +3838,7 @@ function checkTailwind(ctx) {
     const pal = new Map();
     let palAt = null;
     for (const it of list) for (const p of it.info.pal) if (!pal.has(p)) { pal.set(p, it); if (pal.size === 5) palAt = it; }
-    if (palAt) report(74, 'WARN', doc.file, palAt.line, `default palette instead of theme tokens: ${pal.size} distinct palette classes (${[...pal.keys()].slice(0, 4).join(' ')})`, 'Extend the Tailwind theme with the Hallmark tokens and use those names');
+    if (palAt) report(74, 'WARN', doc.file, palAt.line, `default palette instead of theme tokens: ${pal.size} distinct palette classes (${[...pal.keys()].slice(0, 4).join(' ')})`, 'Extend the Tailwind theme with the page tokens and use those names');
     const scaled = list.filter((it) => it.info.hScale);
     if (scaled.length >= 3) report(11, 'WARN', doc.file, scaled[2].line, `hover scale on ${scaled.length} elements in this file (${scaled.slice(0, 3).map((it) => it.info.hScale).join(', ')})`, 'One hover signal per element; not every card grows');
     const first = new Set(['section', 'header'].map((n) => doc.tags.findIndex((t) => !t.close && t.name === n)).filter((x) => x >= 0));
@@ -3982,7 +3982,7 @@ const CHECKS = [check1, check2, check3, check3Stripe, check4, check6a, check7, c
   checkTailwind, checkComponentText];
 
 const files = opts.paths.length ? collectFiles(opts.paths) : [];
-if (!files.length && !opts.urls.length) { console.error('sloplint: no .html, .css, .jsx, .tsx, .vue, .svelte or .astro files found'); process.exit(2); }
+if (!files.length && !opts.urls.length) { console.error('nurtibek lint: no .html, .css, .jsx, .tsx, .vue, .svelte or .astro files found'); process.exit(2); }
 
 const groups = new Map();
 for (const f of files) {
@@ -4043,9 +4043,9 @@ function shareProjects(contexts) {
       shared.prm = shared.prm || /prefers-reduced-motion/i.test(stripComments(c.allCss)) || tv.has('motion-reduce') || tv.has('motion-safe');
     }
     for (const c of list) c.shared = shared;
-    const stamped = list.find((c) => !parts.includes(c) && /(?:Hallmark|Pocherk|Nurtibek)\s*·/.test(c.stampText));
+    const stamped = list.find((c) => !parts.includes(c) && /Nurtibek\s*·/.test(c.stampText));
     for (const c of parts) {
-      if (stamped && !/(?:Hallmark|Pocherk|Nurtibek)\s*·/.test(c.stampText)) c.stampText = `${c.stampText}\n${stamped.stampText}`;
+      if (stamped && !/Nurtibek\s*·/.test(c.stampText)) c.stampText = `${c.stampText}\n${stamped.stampText}`;
       c.twTok = { ...tokens, ...c.tokens };
       c._tw = null;
     }
@@ -4062,7 +4062,7 @@ const parsedDocs = new Map();
 const docOf = (f) => {
   if (parsedDocs.has(f)) return parsedDocs.get(f);
   let doc = null;
-  try { doc = parseDoc(f, readFileSync(f, 'utf8')); } catch (e) { console.error(`sloplint: skipped ${rel(f)}, it could not be parsed (${e.message})`); }
+  try { doc = parseDoc(f, readFileSync(f, 'utf8')); } catch (e) { console.error(`nurtibek lint: skipped ${rel(f)}, it could not be parsed (${e.message})`); }
   parsedDocs.set(f, doc);
   return doc;
 };
@@ -4144,7 +4144,7 @@ for (const [key, ctx] of contexts) {
   waiversByKey.set(key, { WAIVED, ANSWERED, DISMISSED, VERBATIM, APPSCREEN, LAYOUT_KEPT });
   for (const check of CHECKS) {
     try { check(ctx); } catch (e) {
-      console.error(`sloplint: internal error in ${check.name} for ${rel(key)}: ${e.message}`);
+      console.error(`nurtibek lint: internal error in ${check.name} for ${rel(key)}: ${e.message}`);
     }
   }
 }
@@ -4156,7 +4156,7 @@ if (opts.render) {
   const htmlFiles = files.filter((f) => extname(f).toLowerCase() === '.html' && !(opts.urls.length && isShell(f)));
   if (!htmlFiles.length && !opts.urls.length) renderNotRun = 'no HTML page to render; pass --url for a running dev server';
   else try {
-    const mod = await import(new URL('./sloplint-render.mjs', import.meta.url).href);
+    const mod = await import(new URL('./engine-render.mjs', import.meta.url).href);
     const extra = await mod.renderCheck([...htmlFiles, ...opts.urls], { genre: opts.genre, postureByFile, heroPostureByFile, photoShapeByFile, jobByFile, stage: opts.stage, selectors: opts.before || opts.kept ? Object.fromEntries([...new Set(contexts.flatMap(([, c]) => c.docs))].filter((d) => d.kind === 'html').map((d) => [d.file, scriptSelectors(d)])) : {}, scope: opts.scope === 'app' || [...waiversByKey.values()].some((x) => x.APPSCREEN) ? 'app' : opts.scope, before: opts.before });
     domInventories = extra.inventories || {};
     const allWaivers = { WAIVED: new Set([...waiversByKey.values()].flatMap((x) => [...x.WAIVED])), ANSWERED: new Set([...waiversByKey.values()].flatMap((x) => [...x.ANSWERED])), DISMISSED: new Set([...waiversByKey.values()].flatMap((x) => [...(x.DISMISSED || [])])), VERBATIM: [...waiversByKey.values()].some((x) => x.VERBATIM), APPSCREEN: [...waiversByKey.values()].some((x) => x.APPSCREEN), LAYOUT_KEPT: [...waiversByKey.values()].map((x) => x.LAYOUT_KEPT).find(Boolean) || false };
@@ -4177,7 +4177,7 @@ if (opts.render) {
   }
 }
 
-const SNAP = join(process.cwd(), '.hallmark', 'before.json');
+const SNAP = join(process.cwd(), '.nurtibek', 'before.json');
 const squash = (t) => t.replace(/\s+/g, ' ').trim();
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function wiringOf(src) {
@@ -4252,14 +4252,14 @@ if (opts.kept) {
   let was = null;
   try { was = JSON.parse(readFileSync(SNAP, 'utf8')); } catch {}
   WAIVED = new Set(); ANSWERED = new Set(); DISMISSED = new Set(); VERBATIM = false; APPSCREEN = false; LAYOUT_KEPT = false;
-  if (!was) report('kept', 'FAIL', SNAP, 1, 'no before record here; --kept has nothing to compare against', 'Run sloplint with --before from this folder before the redesign starts');
+  if (!was) report('kept', 'FAIL', SNAP, 1, 'no before record here; --kept has nothing to compare against', 'Run nurtibek lint with --before from this folder before the redesign starts');
   else {
     const now = takeInventory();
     const outside = Object.keys(was.files || {}).filter((f) => !(f in now.files) && existsSync(resolve(f)));
     if (was.files) was.wiring = unionWiring(Object.entries(was.files).filter(([f]) => !outside.includes(f)).map(([, w]) => w));
     const stamps = contexts.map(([, c]) => c.stampText).join('\n');
-    for (const m of stamps.matchAll(/\/\*\s*(?:Hallmark|Pocherk|Nurtibek)\s*·\s*(dropped|reworded)\s+([^·*]+?)\s*·\s*([^*]+?)\s*\*\//gi)) if (m[2].trim() && m[3].trim().length < 12) report('kept', 'WARN', SNAP, 1, `${m[1]} ${trunc(m[2].trim(), 40)} is not on the record: its reason is under 12 characters`, 'Say why in a clause');
-    const allowed = [...stamps.matchAll(/\/\*\s*(?:Hallmark|Pocherk|Nurtibek)\s*·\s*(dropped|reworded)\s+([^·*]+?)\s*·\s*([^*]+?)\s*\*\//gi)].filter((m) => m[3].trim().length >= 12).flatMap((m) => (m[1].toLowerCase() === 'reworded' ? [...m[2].matchAll(/"([^"]+)"/g)].map((q) => q[1]) : m[2].split(',')).map((t) => t.trim().replace(/^[`"']|[`"']$/g, '').toLowerCase()).filter(Boolean));
+    for (const m of stamps.matchAll(/\/\*\s*Nurtibek\s*·\s*(dropped|reworded)\s+([^·*]+?)\s*·\s*([^*]+?)\s*\*\//gi)) if (m[2].trim() && m[3].trim().length < 12) report('kept', 'WARN', SNAP, 1, `${m[1]} ${trunc(m[2].trim(), 40)} is not on the record: its reason is under 12 characters`, 'Say why in a clause');
+    const allowed = [...stamps.matchAll(/\/\*\s*Nurtibek\s*·\s*(dropped|reworded)\s+([^·*]+?)\s*·\s*([^*]+?)\s*\*\//gi)].filter((m) => m[3].trim().length >= 12).flatMap((m) => (m[1].toLowerCase() === 'reworded' ? [...m[2].matchAll(/"([^"]+)"/g)].map((q) => q[1]) : m[2].split(',')).map((t) => t.trim().replace(/^[`"']|[`"']$/g, '').toLowerCase()).filter(Boolean));
     const acked = {};
     const gone = (a, b, cat) => (a || []).filter((x) => {
       if ((b || []).includes(x)) return false;
@@ -4385,7 +4385,7 @@ const keptNote = keptLine ? `kept: ${keptLine.parts.join(', ') || 'nothing recor
 let compareNote = null;
 if (opts.kept && opts.render && !renderNotRun) {
   try {
-    const mod = await import(new URL('./sloplint-render.mjs', import.meta.url).href);
+    const mod = await import(new URL('./engine-render.mjs', import.meta.url).href);
     const made = mod.writeCompare([...files.filter((f) => extname(f).toLowerCase() === '.html'), ...opts.urls], keptNote ? keptNote.replace(/^kept: /, 'Kept: ').replace(/; before (\d+) FAIL, (\d+) REFLEX, now (\d+) FAIL, (\d+) REFLEX/, '. Floor findings: $1 before, $3 now. Reflex findings: $2 before, $4 now') + '.' : null);
     if (made.length) compareNote = `compare: ${made.map(rel).join(', ')} shows before and after side by side`;
   } catch {}
@@ -4398,7 +4398,7 @@ if (opts.json) {
     findings: unique,
   }, null, 2));
 } else {
-  if (!unique.length) console.log(`sloplint: clean. 0 FAIL, 0 REFLEX, 0 WARN across ${scopeNote}.`);
+  if (!unique.length) console.log(`nurtibek lint: clean. 0 FAIL, 0 REFLEX, 0 WARN across ${scopeNote}.`);
   else if (opts.before) {
     const by = new Map();
     for (const f of unique) { const k = `${f.grade} ${f.gate}`; if (!by.has(k)) by.set(k, []); by.get(k).push(f); }
@@ -4408,7 +4408,7 @@ if (opts.json) {
     const ignore = join(dirname(SNAP), '.gitignore');
     if (!existsSync(ignore)) writeFileSync(ignore, 'shots/\nbefore/\nbefore.json\nbefore.txt\ncompare.html\n');
     writeFileSync(every, unique.map((f) => `${f.grade} ${f.gate} ${f.file}:${f.line} ${f.evidence} | fix: ${f.fix}`).join('\n') + '\n');
-    console.log(`sloplint: ${tally.join(', ')} across ${scopeNote}, grouped by gate; every line is in ${rel(every)}.`);
+    console.log(`nurtibek lint: ${tally.join(', ')} across ${scopeNote}, grouped by gate; every line is in ${rel(every)}.`);
   } else {
     const byFile = new Map();
     for (const f of unique) { if (!byFile.has(f.file)) byFile.set(f.file, []); byFile.get(f.file).push(f); }
@@ -4422,7 +4422,7 @@ if (opts.json) {
         console.log(`  ${f.grade} ${f.gate} :${f.line} ${f.evidence}${fix}`);
       }
     }
-    console.log(`sloplint: ${tally.join(', ')} across ${scopeNote}.`);
+    console.log(`nurtibek lint: ${tally.join(', ')} across ${scopeNote}.`);
   }
   if (renderNote) console.log(renderNote);
   if (keptNote) console.log(keptNote);
