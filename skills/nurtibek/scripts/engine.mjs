@@ -795,7 +795,7 @@ const trunc = (s, n = 72) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const PAGE_ONLY = new Set(['3', '8', '9', '25', '28', '32', '34', '42', '44', '46b', '47b', '47c', '49', '50', '54', '55', '56', '58', '59', '65', '66', '68', '69', '71', '77', '78', '79', '80', '81', '82', '83', 'F7', 'F8', 'F15', 'F16', 'F20']);
 const gateNumber = (id) => (/^(\d{1,2})/.exec(String(id)) || [])[1] || null;
 const pageOnly = (id) => PAGE_ONLY.has(String(id)) || PAGE_ONLY.has(gateNumber(id));
-const APP_SKIP = new Set(['1', '6', '8', '9', '32', '42', '44', '46b', '58', '59', '66', '68', '77', '78', '79', '81', '82', '83', '85', 'F8', 'F15', 'F20']);
+const APP_SKIP = new Set(['88c', '1', '6', '8', '9', '32', '42', '44', '46b', '58', '59', '66', '68', '77', '78', '79', '81', '82', '83', '85', 'F8', 'F15', 'F20']);
 const appSkip = (id) => APP_SKIP.has(String(id)) || APP_SKIP.has(gateNumber(id));
 
 const TIERS = new Map(Object.entries({
@@ -815,6 +815,7 @@ const TIERS = new Map(Object.entries({
   '46a': 'floor', '46b': 'reflex', '47a': 'floor', '47b': 'reflex', '47c': 'reflex', '49a': 'floor', '49b': 'reflex',
   '55a': 'floor', '55b': 'reflex', '71': 'reflex', '72': 'reflex', '73': 'floor', '74': 'reflex', '75': 'reflex', '76': 'floor',
   '77': 'reflex', '78': 'reflex', '79': 'reflex', '80': 'reflex', '81': 'reflex', '82': 'reflex', '83': 'reflex', '84': 'reflex', '85': 'reflex',
+  '88a': 'floor', '88b': 'reflex', '88c': 'reflex',
 }));
 
 const HERO_SKIP = new Set(['8', '9', '32', '59', '76', '77', '78', 'F8', 'F15']);
@@ -1724,7 +1725,7 @@ function check30(ctx) {
     ['phosphor', /phosphor|\bph-(?:bold|fill|light|duotone|[a-z]+-[a-z]+)/i],
     ['font-awesome', /font-?awesome|\bfa-(solid|regular|brands|light)\b/i],
     ['feather', /feather-icons|\bfeather\b/i],
-    ['tabler', /tabler-icons/i],
+    ['tabler', /tabler-icons|\bti ti-[a-z]/i],
     ['bootstrap-icons', /bootstrap-icons|\bbi-[a-z]/i],
   ]);
   const found = new Set();
@@ -4005,6 +4006,43 @@ function check76(ctx) {
   }
 }
 
+// 88: icons. a) a control that is only an icon has no name; b) outline icons drawn at mixed stroke widths; c) an icon on every section heading.
+const ICONISH = /<svg\b|<img\b|<i\b|class\s*=\s*["'][^"']*\b(?:icon|lucide|ti ti-|ph-|bi-|fa-|material-(?:icons|symbols))/i;
+function check88(ctx) {
+  for (const doc of ctx.docs) {
+    const widths = new Map(); let firstWidthLine = 0; let headIcons = 0; let headLine = 0;
+    for (let i = 0; i < doc.tags.length; i++) {
+      const t = doc.tags[i];
+      if (t.close) continue;
+      if (t.name === 'button' || (t.name === 'a' && hasAttr(t.attrs, 'href'))) {
+        const inner = innerOf(doc, i);
+        if (inner && ICONISH.test(inner.inner) && !plainText(inner.inner)
+          && getAttr(t.attrs, 'aria-label') == null && getAttr(t.attrs, 'aria-labelledby') == null && !getAttr(t.attrs, 'title')
+          && !/<title\b[^>]*>\s*\S|\balt\s*=\s*["'][^"']+["']|aria-label\s*=\s*["'][^"']+["']/i.test(inner.inner)) {
+          report('88a', 'FAIL', doc.file, t.line, `<${t.name}> holds only an icon and has no name`, 'aria-label with the action in words (and a tooltip if sighted users need it too)');
+        }
+      }
+      if (t.name === 'svg' && /fill\s*=\s*["']none["']/i.test(t.attrs)) {
+        const sw = getAttr(t.attrs, 'stroke-width');
+        if (sw != null && /^[\d.]+$/.test(sw.trim())) {
+          const k = String(Math.round(parseFloat(sw) * 100) / 100);
+          widths.set(k, (widths.get(k) || 0) + 1);
+          if (!firstWidthLine) firstWidthLine = t.line;
+        }
+      }
+      if (/^h[23]$/.test(t.name)) {
+        const inner = innerOf(doc, i);
+        const prev = doc.src.slice(Math.max(0, t.pos - 400), t.pos);
+        const prevIcon = /(<svg\b[^]*<\/svg>|<i\b[^>]*><\/i>|<span\b[^>]*class\s*=\s*["'][^"']*icon[^"']*["'][^>]*>[^]*?<\/span>)\s*$/i.test(prev);
+        if ((inner && ICONISH.test(inner.inner)) || prevIcon) { headIcons++; if (!headLine) headLine = t.line; }
+      }
+    }
+    const total = [...widths.values()].reduce((a, b) => a + b, 0);
+    if (widths.size >= 2 && total >= 4) report('88b', 'REFLEX', doc.file, firstWidthLine, `outline icons drawn at ${widths.size} stroke widths (${[...widths.keys()].join(', ')})`, 'One stroke width for the whole set, matched to the text weight (craft.md, Icons)');
+    if (headIcons >= 3) report('88c', 'REFLEX', doc.file, headLine, `${headIcons} section headings carry an icon`, 'Drop them: a heading names the section; icons belong where they help find or act (nav, search, download)');
+  }
+}
+
 const CHECKS = [check1, check2, check3, check3Stripe, check4, check6a, check7, check10, check10Motion, check11,
   check12, check15, check17, check18, check19, check20, check22, check23, check24, check24a,
   check25, check26, check27, check28, check30, check33, check34, check37, check38a,
@@ -4012,7 +4050,7 @@ const CHECKS = [check1, check2, check3, check3Stripe, check4, check6a, check7, c
   check50, check50Wrap, check53, check54, check55, check56, checkCopyTell, check62, check63, check64, check65, check67, check38c,
   check19Tells, check58Static, check68, check69, check70, check42TwoButton, check47Placeholders, check65Tailwind, check29Glow, check11Lift, check15Fade,
   checkF1, checkF2, checkF3, checkF4, checkF5, checkF6, checkF7, checkF7Pills, checkF8, checkF9, checkF15, checkF16, checkF21, checkF22, checkF23, checkF24, check76,
-  checkTailwind, checkComponentText];
+  checkTailwind, checkComponentText, check88];
 
 const files = opts.paths.length ? collectFiles(opts.paths) : [];
 if (!files.length && !opts.urls.length) { console.error('nurtibek lint: no .html, .css, .jsx, .tsx, .vue, .svelte or .astro files found'); process.exit(2); }

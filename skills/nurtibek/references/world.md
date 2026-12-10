@@ -72,7 +72,7 @@ node <skill-dir>/scripts/roll.mjs 7
 
 Для Убеждения и Впечатления нужен шрифт с позицией, выбранный как предмет из мира. Эти шрифты значат, что ты перестал искать: Fraunces, Playfair Display, Cormorant, Lora, Crimson, Newsreader, Syne, Space Grotesk, Space Mono, IBM Plex, Inter как заголовочный, DM Sans, DM Serif, Outfit, Plus Jakarta Sans, Instrument Sans, Epilogue, Poppins, Montserrat. Взять один можно только с причиной, которую не закрывает никакой другой, и «книге нужен сериф, технике нужен моно» это не причина.
 
-Для Работы и Чтения системные стеки и рабочие UI-шрифты нормальны.
+Для Работы и Чтения системные стеки и рабочие UI-шрифты нормальны; если проект ничего не задаёт, бери домашний набор (`craft.md` § 10: Golos Text, Literata, Lucide).
 
 Для кириллицы проверь, что у шрифта **есть кириллица** и нужные начертания, до того как строить на нём мир: см. `russian.md`.
 
